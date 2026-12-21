@@ -1,0 +1,1249 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consola Dune Weaver</title>
+<meta name="claude:search" content="Consolă de control pentru masa cinetică de nisip Dune Weaver, de 42 cm. Alegi un model (spirală, rozetă, stea, undă, moiré, cardioidă, fir de nisip, netezire), vezi bila de oțel cum sapă șanțul în nisip în timp real și reglezi inelul de LED-uri adresabile: culoare, mod, luminozitate, viteză. Afișează telemetrie theta-rho, compensarea cuplajului mecanic dintre axul unghiular și cel radial, și exportă modelul ca fișier .thr. Include și lista de cumpărături, grupată pe magazine, cu linkuri directe și prețuri din România.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Lume vizuală unică: deșert noaptea. Nisipul e singura suprafață luminoasă;
+   accentul interfeței (--led) e luat din culoarea reală a benzii de LED-uri.
+   Layout: scena (masa) la stânga, consola de comandă la dreapta, piese dedesubt. */
+:root{
+  color-scheme: dark;
+  --void:#0a0908;
+  --dune:#141110;
+  --dune-2:#1c1815;
+  --line:#2b241d;
+  --sand:#ead9b8;
+  --sand-dim:#9a8d78;
+  --sand-faint:#6b6153;
+  --led:#ff7a3d;
+  --led-soft:rgba(255,122,61,.18);
+  --ok:#7fc99a;
+  --warn:#e0a94a;
+  --f-display:"Syne","Trebuchet MS",sans-serif;
+  --f-body:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:
+    radial-gradient(1100px 620px at 18% -8%, #1b1613 0%, rgba(27,22,19,0) 62%),
+    radial-gradient(760px 520px at 102% 8%, var(--led-soft) 0%, rgba(0,0,0,0) 60%),
+    var(--void);
+  color:var(--sand);
+  font-family:var(--f-body);
+  font-size:15px;
+  line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1220px;margin:0 auto;padding:28px 20px 72px}
+a{color:var(--led)}
+
+/* ---------- antet ---------- */
+header{display:flex;flex-wrap:wrap;gap:18px 28px;align-items:flex-end;justify-content:space-between;padding-bottom:22px;border-bottom:1px solid var(--line);margin-bottom:26px}
+.brand{display:flex;flex-direction:column;gap:6px;min-width:0}
+.eyebrow{font-family:var(--f-mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--sand-faint)}
+h1{font-family:var(--f-display);font-weight:800;font-size:clamp(30px,5.2vw,46px);line-height:.98;letter-spacing:-.025em;margin:0;text-wrap:balance}
+h1 em{font-style:normal;color:var(--led)}
+.sub{color:var(--sand-dim);max-width:62ch;margin:0}
+.specs{display:flex;gap:20px;flex-wrap:wrap;font-family:var(--f-mono);font-size:12px;color:var(--sand-dim)}
+.specs b{display:block;color:var(--sand);font-weight:500;font-size:15px}
+
+/* ---------- aranjament ---------- */
+main{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:24px;align-items:start}
+@media (max-width:940px){main{grid-template-columns:minmax(0,1fr)}}
+
+.stage{background:linear-gradient(180deg,var(--dune) 0%, #100d0c 100%);border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.canvas-holder{position:relative;width:100%;aspect-ratio:1/1;max-height:620px;display:flex;align-items:center;justify-content:center}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+.badge{position:absolute;top:0;left:0;font-family:var(--f-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--sand-faint);display:flex;align-items:center;gap:7px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--sand-faint);box-shadow:0 0 0 0 rgba(0,0,0,0)}
+.dot.live{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+
+/* ---------- telemetrie ---------- */
+.telemetry{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.cell{background:var(--dune-2);padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.cell span{font-family:var(--f-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--sand-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell b{font-family:var(--f-mono);font-weight:500;font-size:17px;font-variant-numeric:tabular-nums;color:var(--sand)}
+.cell.accent b{color:var(--led)}
+
+/* ---------- transport ---------- */
+.transport{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button{font-family:var(--f-body);font-size:14px;font-weight:500;color:var(--sand);background:var(--dune-2);border:1px solid var(--line);border-radius:10px;padding:9px 14px;cursor:pointer;transition:border-color .15s,background .15s,color .15s}
+button:hover{border-color:var(--sand-faint)}
+button:focus-visible{outline:2px solid var(--led);outline-offset:2px}
+button.primary{background:var(--led);border-color:var(--led);color:#17100a;font-weight:600;min-width:112px}
+button.primary:hover{filter:brightness(1.08)}
+.scrub{flex:1 1 180px;min-width:140px}
+
+/* ---------- consola ---------- */
+.panel{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--dune);border:1px solid var(--line);border-radius:16px;padding:16px}
+.card h2{font-family:var(--f-mono);font-size:11px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--sand-faint);margin:0 0 13px}
+.grid-pat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.pat{text-align:left;padding:9px 11px;line-height:1.25;display:flex;flex-direction:column;gap:2px}
+.pat small{font-family:var(--f-mono);font-size:10px;color:var(--sand-faint);letter-spacing:.04em}
+.pat[aria-pressed="true"]{background:var(--led);border-color:var(--led);color:#17100a}
+.pat[aria-pressed="true"] small{color:rgba(23,16,10,.72)}
+
+.ctl{display:flex;flex-direction:column;gap:5px;margin-top:12px}
+.ctl:first-child{margin-top:0}
+.ctl-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.ctl-head label{font-size:13px;color:var(--sand-dim)}
+.ctl-head output{font-family:var(--f-mono);font-size:13px;font-variant-numeric:tabular-nums;color:var(--sand)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:22px;background:transparent;cursor:pointer;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:var(--line)}
+input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:var(--led);margin-top:-6px;border:none}
+input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:var(--led);border:none}
+input[type=range]:focus-visible{outline:2px solid var(--led);outline-offset:3px;border-radius:4px}
+
+.seg{display:flex;gap:5px;flex-wrap:wrap}
+.seg button{flex:1 1 auto;padding:7px 9px;font-size:12.5px}
+.seg button[aria-pressed="true"]{background:var(--led);border-color:var(--led);color:#17100a;font-weight:600}
+
+.pals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.pal{padding:0;border-radius:10px;overflow:hidden;height:46px;position:relative;border:1px solid var(--line)}
+.pal i{position:absolute;inset:0;display:block}
+.pal span{position:absolute;left:0;right:0;bottom:0;font-family:var(--f-mono);font-size:10px;letter-spacing:.06em;padding:3px 5px;background:linear-gradient(180deg,rgba(10,9,8,0),rgba(10,9,8,.86));color:#fff;text-align:left}
+.pal[aria-pressed="true"]{border-color:var(--sand);box-shadow:0 0 0 1px var(--sand)}
+
+.swatches{display:flex;gap:10px;margin-top:12px}
+.swatch{flex:1;display:flex;flex-direction:column;gap:5px}
+.swatch label{font-size:12px;color:var(--sand-dim)}
+input[type=color]{width:100%;height:34px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--dune-2);cursor:pointer}
+
+.toggle{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:12px}
+.toggle label{font-size:13px;color:var(--sand-dim)}
+.switch{width:42px;height:24px;border-radius:999px;background:var(--line);border:none;position:relative;padding:0;flex:0 0 auto;cursor:pointer}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--sand-faint);transition:transform .16s,background .16s}
+.switch[aria-pressed="true"]{background:var(--led-soft)}
+.switch[aria-pressed="true"]::after{transform:translateX(18px);background:var(--led)}
+
+.note{font-size:12.5px;color:var(--sand-faint);margin:12px 0 0;line-height:1.5}
+.note code{font-family:var(--f-mono);color:var(--sand-dim);font-size:12px}
+
+textarea{width:100%;height:150px;background:var(--void);color:var(--sand-dim);border:1px solid var(--line);border-radius:10px;font-family:var(--f-mono);font-size:11.5px;line-height:1.5;padding:10px;resize:vertical;margin-top:10px}
+details summary{cursor:pointer;font-size:13px;color:var(--sand-dim);margin-top:12px}
+details summary:focus-visible{outline:2px solid var(--led);outline-offset:3px;border-radius:4px}
+
+/* ---------- piese ---------- */
+.parts{margin-top:44px;border-top:1px solid var(--line);padding-top:32px}
+.parts h2{font-family:var(--f-display);font-weight:700;font-size:26px;letter-spacing:-.015em;margin:0 0 6px}
+.parts p.lede{color:var(--sand-dim);max-width:70ch;margin:0 0 22px}
+.flowfig{margin:0;border:1px solid var(--line);border-radius:14px;padding:20px 18px 16px;background:rgba(255,255,255,.012)}
+.flowfig svg{display:block;width:100%;max-width:820px;height:auto;margin:0 auto}
+.flowfig figcaption{margin:16px auto 0;color:var(--sand-dim);font-size:13px;line-height:1.6;max-width:74ch}
+.flowfig figcaption b{color:var(--sand)}
+.tbl-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:13.5px}
+caption{text-align:left;font-family:var(--f-mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--sand-faint);padding:14px 16px 8px}
+th,td{text-align:left;padding:9px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--sand-faint);font-weight:500}
+td.num{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+tr.total td{background:var(--dune-2);font-weight:600;color:var(--sand)}
+td a{color:var(--sand);text-decoration:underline;text-decoration-color:var(--sand-faint);text-underline-offset:3px}
+td a:hover{color:var(--led);text-decoration-color:var(--led)}
+td small{display:block;color:var(--sand-faint);font-size:11.5px;line-height:1.4;margin-top:3px}
+td.qty{font-family:var(--f-mono);color:var(--sand-dim)}
+.shoptot{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:baseline;margin-top:20px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--dune)}
+.shoptot b{font-family:var(--f-mono);font-size:24px;font-variant-numeric:tabular-nums;color:var(--led);font-weight:500}
+.shoptot span{color:var(--sand-dim);font-size:13px}
+.pill{display:inline-block;font-family:var(--f-mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--sand-faint)}
+.pill.opt{border-color:rgba(224,169,74,.4);color:var(--warn)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px;margin-top:22px}
+footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--line);font-size:12.5px;color:var(--sand-faint);display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:space-between}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="brand">
+    <p class="eyebrow">Masă cinetică de nisip &middot; Ø420 mm</p>
+    <h1>Consola <em>Dune Weaver</em></h1>
+    <p class="sub">Alege modelul, urmărește bila de oțel cum sapă șanțul în nisip și reglează inelul de LED-uri. Ce vezi aici poți scoate ca fișier <code>.thr</code> și trimite pe masa reală.</p>
+  </div>
+  <div class="specs">
+    <div>Rază utilă<b>200 mm</b></div>
+    <div>Bilă<b>10 mm</b></div>
+    <div>LED-uri<b>42 &times; WS2812B</b></div>
+  </div>
+</header>
+
+<main>
+  <section class="stage">
+    <div class="canvas-holder">
+      <canvas id="cv" width="600" height="600" aria-label="Vedere de sus a mesei de nisip, cu bila care desenează modelul"></canvas>
+      <div class="badge"><span class="dot" id="dot"></span><span id="statusTxt">în așteptare</span></div>
+    </div>
+
+    <div class="transport">
+      <button class="primary" id="btnPlay">Redă</button>
+      <button id="btnRestart">Reia</button>
+      <button id="btnSmooth">Netezește nisipul</button>
+      <input class="scrub" type="range" id="scrub" min="0" max="1000" value="0" step="1" aria-label="Poziția pe traseu">
+    </div>
+
+    <div class="telemetry">
+      <div class="cell accent"><span>θ unghiular</span><b id="tTheta">0,0°</b></div>
+      <div class="cell"><span>ρ radial</span><b id="tRho">0,000</b></div>
+      <div class="cell"><span>rază</span><b id="tR">0 mm</b></div>
+      <div class="cell"><span>ρ comandă</span><b id="tRhoC">0,000</b></div>
+      <div class="cell"><span>rotații</span><b id="tRev">0,00</b></div>
+      <div class="cell"><span>parcurs</span><b id="tDist">0 / 0 m</b></div>
+      <div class="cell"><span>durată</span><b id="tDur">—</b></div>
+      <div class="cell"><span>puncte θρ</span><b id="tPts">0</b></div>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <div class="card">
+      <h2>Model</h2>
+      <div class="grid-pat" id="patGrid"></div>
+      <div id="patParams"></div>
+    </div>
+
+    <div class="card">
+      <h2>Mișcare</h2>
+      <div class="ctl">
+        <div class="ctl-head"><label for="speed">Viteză de avans</label><output id="speedOut">25 mm/s</output></div>
+        <input type="range" id="speed" min="5" max="120" step="1" value="25">
+      </div>
+      <div class="toggle">
+        <label for="coupl">Compensare cuplaj mecanic</label>
+        <button class="switch" id="coupl" aria-pressed="true" aria-label="Compensare cuplaj mecanic"></button>
+      </div>
+      <div class="ctl">
+        <div class="ctl-head"><label for="k">Factor cuplaj k</label><output id="kOut">1,00</output></div>
+        <input type="range" id="k" min="0" max="2" step="0.01" value="1">
+      </div>
+      <p class="note">Când axul unghiular se rotește, brațul radial e târât mecanic după el. Firmware-ul corectează asta: <code>ρ_comandă = ρ + k · θ/2π</code>. Pe masa ta calibrezi <code>k</code> până când un cerc iese cerc.</p>
+    </div>
+
+    <div class="card">
+      <h2>Lumină</h2>
+      <div class="seg" id="ledModes"></div>
+      <div class="pals" id="pals" style="margin-top:12px"></div>
+      <div class="swatches">
+        <div class="swatch"><label for="colA">Culoare A</label><input type="color" id="colA" value="#ff7a3d"></div>
+        <div class="swatch"><label for="colB">Culoare B</label><input type="color" id="colB" value="#7b2d8e"></div>
+      </div>
+      <div class="ctl">
+        <div class="ctl-head"><label for="bri">Luminozitate</label><output id="briOut">80%</output></div>
+        <input type="range" id="bri" min="0" max="100" step="1" value="80">
+      </div>
+      <div class="ctl">
+        <div class="ctl-head"><label for="lspd">Viteză efect</label><output id="lspdOut">1,0×</output></div>
+        <input type="range" id="lspd" min="0" max="3" step="0.05" value="1">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Export</h2>
+      <div class="seg">
+        <button id="btnThr">Copiază .thr</button>
+        <button id="btnLed">Copiază setarea LED</button>
+      </div>
+      <p class="note">Formatul <code>.thr</code> e cel nativ al proiectului: o pereche pe linie, <code>θ</code> în radiani, <code>ρ</code> între 0 și 1. Pui fișierul în interfața de pe Raspberry Pi și masa îl joacă.</p>
+      <details>
+        <summary>Vezi fișierul generat</summary>
+        <textarea id="thrOut" readonly spellcheck="false"></textarea>
+      </details>
+    </div>
+  </aside>
+</main>
+
+<section class="parts">
+  <h2>Cum ajunge comanda de la buton la bilă</h2>
+  <p class="lede">Nimic nu „știe” unde e bila. Fiecare etapă traduce comanda în ceva mai simplu și o pasează mai departe, până când rămâne doar un magnet care trage de o bucată de oțel.</p>
+  <figure class="flowfig">
+    <svg viewBox="0 0 820 696" role="img" aria-label="Drumul unei comenzi: din browser la Raspberry Pi, de acolo G-code pe USB către placa DLC32, impulsuri STEP către drivere, curent în motoare, roți dințate, brațul cu magnet și în final bila din nisip.">
+  <defs><marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" fill-opacity=".45"/></marker></defs>
+  <rect x="40" y="14" width="380" height="48" rx="10" fill="none" stroke="currentColor" stroke-opacity=".32"/>
+  <text x="58" y="37" font-size="14.5" font-weight="600" fill="currentColor">Tu, în browser</text>
+  <text x="58" y="56" font-size="11.5" fill="currentColor" fill-opacity=".6">telefon sau laptop, pe aceeași rețea</text>
+  <line x1="230" y1="62" x2="230" y2="93" stroke="currentColor" stroke-opacity=".45" marker-end="url(#fa)"/>
+  <text x="452" y="79" font-size="11.5" style="font-family:var(--f-mono);fill:var(--led)">HTTP prin WiFi</text>
+  <text x="452" y="95" font-size="11.5" fill="currentColor" fill-opacity=".55">„joacă spirala.thr”</text>
+  <rect x="40" y="102" width="380" height="86" rx="10" fill="none" stroke="currentColor" stroke-opacity=".32"/>
+  <text x="58" y="125" font-size="14.5" font-weight="600" fill="currentColor">Raspberry Pi &middot; backend Dune Weaver</text>
+  <text x="58" y="144" font-size="11.5" fill="currentColor" fill-opacity=".6">citește fișierul .thr linie cu linie</text>
+  <text x="58" y="161" font-size="11.5" style="fill:var(--led)">corectează cuplajul:  ρ′ = ρ + k·θ/2π</text>
+  <text x="58" y="178" font-size="11.5" fill="currentColor" fill-opacity=".6">taie traseul în segmente mici</text>
+  <line x1="230" y1="188" x2="230" y2="219" stroke="currentColor" stroke-opacity=".45" marker-end="url(#fa)"/>
+  <text x="452" y="205" font-size="11.5" style="font-family:var(--f-mono);fill:var(--led)">G-code, pe cablu USB</text>
+  <text x="452" y="221" font-size="11.5" fill="currentColor" fill-opacity=".55">G1 X&lt;θ&gt;  Y&lt;ρ′&gt;  F&lt;viteză&gt;</text>
+  <rect x="40" y="228" width="380" height="68" rx="10" fill="none" stroke="currentColor" stroke-opacity=".32"/>
+  <text x="58" y="251" font-size="14.5" font-weight="600" fill="currentColor">DLC32 &middot; FluidNC pe ESP32</text>
+  <text x="58" y="270" font-size="11.5" fill="currentColor" fill-opacity=".6">planifică accelerația și viteza</text>
+  <text x="58" y="287" font-size="11.5" fill="currentColor" fill-opacity=".6">transformă unitățile de axă în pași</text>
+  <line x1="230" y1="296" x2="230" y2="327" stroke="currentColor" stroke-opacity=".45" marker-end="url(#fa)"/>
+  <text x="452" y="313" font-size="11.5" style="font-family:var(--f-mono);fill:var(--led)">STEP + DIR</text>
+  <text x="452" y="329" font-size="11.5" fill="currentColor" fill-opacity=".55">mii de impulsuri pe secundă</text>
+  <rect x="40" y="336" width="380" height="58" rx="10" fill="none" stroke="currentColor" stroke-opacity=".32"/>
+  <text x="58" y="359" font-size="14.5" font-weight="600" fill="currentColor">Două drivere TMC2209</text>
+  <text x="58" y="378" font-size="11.5" fill="currentColor" fill-opacity=".6">un impuls = a 16-a parte dintr-un pas</text>
+  <line x1="230" y1="394" x2="230" y2="425" stroke="currentColor" stroke-opacity=".45" marker-end="url(#fa)"/>
+  <text x="452" y="411" font-size="11.5" style="font-family:var(--f-mono);fill:var(--led)">curent prin bobine</text>
+  <text x="452" y="427" font-size="11.5" fill="currentColor" fill-opacity=".55">0,7 A, limitat din driver</text>
+  <rect x="40" y="434" width="380" height="58" rx="10" fill="none" stroke="currentColor" stroke-opacity=".32"/>
+  <text x="58" y="457" font-size="14.5" font-weight="600" fill="currentColor">Motorul θ și motorul ρ</text>
+  <text x="58" y="476" font-size="11.5" fill="currentColor" fill-opacity=".6">unul rotește tot brațul, celălalt îl întinde</text>
+  <line x1="230" y1="492" x2="230" y2="523" stroke="currentColor" stroke-opacity=".45" marker-end="url(#fa)"/>
+  <text x="452" y="509" font-size="11.5" style="font-family:var(--f-mono);fill:var(--led)">roți dințate printate</text>
+  <text x="452" y="525" font-size="11.5" fill="currentColor" fill-opacity=".55">fără curele, fără rulmenți</text>
+  <rect x="40" y="532" width="380" height="58" rx="10" fill="none" stroke="currentColor" stroke-opacity=".32"/>
+  <text x="58" y="555" font-size="14.5" font-weight="600" fill="currentColor">Brațul cu magnet, pe sub tavă</text>
+  <text x="58" y="574" font-size="11.5" fill="currentColor" fill-opacity=".6">se mișcă la 3–4 mm sub fundul de lemn</text>
+  <line x1="230" y1="590" x2="230" y2="621" stroke="currentColor" stroke-opacity=".45" marker-end="url(#fa)"/>
+  <text x="452" y="607" font-size="11.5" style="font-family:var(--f-mono);fill:var(--led)">câmp magnetic</text>
+  <text x="452" y="623" font-size="11.5" fill="currentColor" fill-opacity=".55">singura legătură cu bila</text>
+  <rect x="40" y="630" width="380" height="50" rx="10" fill="none" stroke="currentColor" stroke-opacity=".32"/>
+  <text x="58" y="653" font-size="14.5" font-weight="600" fill="currentColor">Bila de oțel trage o dâră în nisip</text>
+</svg>
+    <figcaption><b>Partea deșteaptă stă în Raspberry Pi, nu în placă.</b> Pentru FluidNC, masa ta e o mașină de gravat cu laser: primește G-code cu două axe și habar nu are că una înseamnă unghi, iar cealaltă rază. Geometria polară și corecția cuplajului — fără ea, o rotație a brațului ar târî magnetul spre margine — se fac în backend, în Python, înainte ca vreo comandă să ajungă pe cablul USB.</figcaption>
+  </figure>
+  <p class="note" style="max-width:74ch;font-size:13px">Două lucruri care se văd din schemă. <b>Pauza e aproape instantanee</b>, fiindcă Pi-ul trimite segmentele puțin câte puțin, nu tot fișierul deodată — placa are în coadă doar câteva zecimi de secundă de mișcare. Și <b>LED-urile nu trec pe acolo deloc</b>: ele atârnă direct de Pi, pe GPIO 18, pe un fir care nu atinge nici placa, nici motoarele. De-asta poți schimba culorile în timp ce desenul e în plină desfășurare, fără să-l întrerupi.</p>
+</section>
+
+<section class="parts">
+  <h2>Lista finală de cumpărături</h2>
+  <p class="lede">Dune Weaver OG cu blat din tavă IKEA, varianta fără lipit. Patru comenzi online plus un drum în oraș pentru mărunțișuri. Mecanica e aproape toată printată — fără curele, rulmenți sau șine, doar opt șuruburi. Prețuri verificate pe 16 decembrie 2026.</p>
+  <p class="note" style="max-width:72ch;font-size:13px">Nu cauți degeaba masa sau bolul în listă: corpul se printează, iar patul de nisip e tava. Baza, conectorii, roțile dințate, brațul radial și inelul care sprijină sticla ies toate din PETG — 577 g, o singură rolă. PLA nu-ți mai trebuie deloc. Ansamblul final are Ø420 mm și 136 mm înălțime: se așază pe o masă, nu e o masă cu picioare.</p>
+
+  <div class="tbl-scroll">
+    <table>
+      <caption>De printat &middot; 6 plăci, totul în PETG</caption>
+      <thead><tr><th>Placă</th><th>Din</th><th class="num">Filament</th><th class="num">Timp</th></tr></thead>
+      <tbody>
+        <tr><td><b>1</b> &middot; Baza mesei<small>Talpa de jos, pe care stă tot.</small></td><td>model de bază</td><td class="num">55 g</td><td class="num">1,2 h</td></tr>
+        <tr><td><b>2</b> &middot; Conectorii bazei<small>Distanțierele care leagă talpa de blat și țin motoarele.</small></td><td>model de bază</td><td class="num">90 g</td><td class="num">2 h</td></tr>
+        <tr><td><b>3</b> &middot; Baza de sus și roțile mici<small>Platoul superior plus pinioanele de pe axul motoarelor.</small></td><td>model de bază</td><td class="num">78 g</td><td class="num">2,1 h</td></tr>
+        <tr><td><b>4</b> &middot; Roțile dințate<small>Roata mare herringbone și brațul radial cu locașul de magnet.</small></td><td>model de bază</td><td class="num">66 g</td><td class="num">2 h</td></tr>
+        <tr><td><b>5</b> &middot; Inelul pentru sticlă, partea 1<small>Se așază în tavă și ține banda de LED-uri pe interior.</small></td><td>Wooden Top</td><td class="num">151 g</td><td class="num">4,9 h</td></tr>
+        <tr><td><b>6</b> &middot; Inelul pentru sticlă, partea 2</td><td>Wooden Top</td><td class="num">137 g</td><td class="num">4,4 h</td></tr>
+        <tr class="total"><td colspan="2">Total</td><td class="num">577 g</td><td class="num">16,6 h</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note" style="max-width:72ch;font-size:13px">Plăcile 1&ndash;4 sunt din <a href="https://makerworld.com/en/models/841332-dune-weaver-a-3d-printed-kinetic-sand-table#profileId-787553">modelul de bază</a>, plăcile 5&ndash;6 din <a href="https://makerworld.com/en/models/865113-dune-weaver-wooden-top#profileId-816175">Dune Weaver &mdash; Wooden Top</a>. Sari peste plăcile 5&ndash;8 ale modelului de bază (blatul printat) și peste știfturi. Profilul oficial: strat 0,2 mm, 2 pereți, umplere 15 %, duză 0,4 mm. Ai nevoie de un pat de minimum 256&times;256 mm; pe un A1 mini nu intră.</p>
+
+<div class="tbl-scroll">
+    <table>
+      <caption>Comanda 1 &middot; eMAG</caption>
+      <thead><tr><th>Piesă</th><th>Buc</th><th class="num">Preț</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://www.emag.ro/alimentator-12v-5a-cu-mufa-5-5-2-1-mm-cablu-de-alimentare-inclus-ev-5a/pd/DY6PTDBBM/">Alimentator 12 V / 5 A, mufă 5,5&times;2,1 mm</a></td><td class="qty">1</td><td class="num">33,80</td></tr>
+        <tr><td><a href="https://www.emag.ro/bile-de-otel-8-mm-200-bucati-pentru-prastii-si-rulmenti-precizie-durabile-rezistente-la-abraziune-otel-5906815411435/pd/D9Q4GT7BM/">Bile de oțel 8 mm, set 200 buc</a><small>Îți trebuie una. Restul rămân de rezervă.</small></td><td class="qty">1</td><td class="num">44,26</td></tr>
+        <tr><td><a href="https://www.emag.ro/bicarbonat-de-sodiu-alimentar-1-0-kg-10132-1kg/pd/D3MNZ8MBM/">Bicarbonat de sodiu alimentar, 1 kg</a><small>Nisipul recomandat de comunitate: fin, ieftin și silențios.</small></td><td class="qty">1</td><td class="num">12,86</td></tr>
+        <tr><td><a href="https://www.emag.ro/filament-3d-profesional-lab-petg-negru-1-75-mm-1-kg-rezistent-la-impact-caldura-filament-fg-p26-e1/pd/DYT9T13BM/">Filament PETG, 1,75 mm, 1 kg</a><small>Proiectul cere 577 g.</small></td><td class="qty">1</td><td class="num">49,61</td></tr>
+        <tr class="total"><td colspan="2">Subtotal eMAG</td><td class="num">140,53</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="cols">
+    <div class="tbl-scroll">
+      <table>
+        <caption>Comanda 2 &middot; AliExpress</caption>
+        <thead><tr><th>Piesă</th><th>Buc</th><th class="num">Preț</th></tr></thead>
+        <tbody>
+          <tr><td><a href="https://www.aliexpress.com/item/1005003246859709.html">MKS DLC32 + 3&times; TMC2209</a><small>Aceeași placă de 424,76 lei de pe eMAG, cu driverele incluse. Alege varianta <b>DLC32-2209</b>, nu <b>DLC32</b> simplu.</small></td><td class="qty">1</td><td class="num">153,55</td></tr>
+          <tr><td><a href="https://www.aliexpress.com/item/1005003874936862.html">Motor Usongshine Nema17 17HS4023</a><small>Alege <b>1PCS</b> și cantitatea 2 (pachetul de 3 iese mai scump pe bucată) și <b>With XH-2.54</b>, ca să vină cu cablu cu mufă. 49,41 lei bucata la două.</small></td><td class="qty">2</td><td class="num">98,82</td></tr>
+          <tr class="total"><td colspan="2">Subtotal AliExpress</td><td class="num">252,37</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="tbl-scroll">
+      <table>
+        <caption>Comanda 3 &middot; Supermagneti</caption>
+        <thead><tr><th>Piesă</th><th>Buc</th><th class="num">Preț</th></tr></thead>
+        <tbody>
+          <tr><td><a href="https://supermagneti.ro/produs/magnet-neodim-disc-o25x10-mm-putere-16-kg-n40/">Magnet neodim disc ⌀25&times;10 mm, N40, 16 kg</a><small>Fundul tăvii e gros, deci magnet puternic. Lărgești locașul din braț în slicer.</small></td><td class="qty">1</td><td class="num">39,07</td></tr>
+          <tr class="total"><td colspan="2">Subtotal Supermagneti</td><td class="num">39,07</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="tbl-scroll">
+      <table>
+        <caption>Comanda 4 &middot; IKEA</caption>
+        <thead><tr><th>Piesă</th><th>Buc</th><th class="num">Preț</th></tr></thead>
+        <tbody>
+          <tr><td><a href="https://www.ikea.com/ro/ro/p/ombonad-tava-nuc-50504734/">Tavă OMBONAD, nuc, 42 cm</a><small>Art. 505.047.34. Patul de nisip. Ridic-o din magazin: livrarea e 19,90 lei doar peste 250 lei.</small></td><td class="qty">1</td><td class="num">199,90</td></tr>
+          <tr class="total"><td colspan="2">Subtotal IKEA</td><td class="num">199,90</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="tbl-scroll">
+      <table>
+        <caption>Din oraș &middot; Saimon Electronics</caption>
+        <thead><tr><th>Piesă</th><th>Buc</th><th class="num">Preț</th></tr></thead>
+        <tbody>
+          <tr><td><a href="https://saimonelectronics.ro/ro/toate-produsele/21802-surub-m3.html">Șurub M3</a><small>0,20 lei bucata. Întreabă de lungimea de 10 mm.</small></td><td class="qty">8</td><td class="num">1,60</td></tr>
+          <tr><td><a href="https://saimonelectronics.ro/ro/scule-i-echipamente/21717-573-cablu-de-test-tt-tm-mm-cablu-dupont.html">Cablu Dupont</a><small>17,80 lei pe ArduShop. De aici îl iei azi.</small></td><td class="qty">1</td><td class="num">5,00</td></tr>
+          <tr class="total"><td colspan="2">Subtotal Saimon</td><td class="num">6,60</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="shoptot">
+    <b>640 lei</b>
+    <span>piese, în patru comenzi plus un drum în oraș &middot; transportul se adaugă la fiecare magazin</span>
+  </div>
+
+  <h3 style="font-family:var(--f-display);font-size:17px;margin:26px 0 6px">Din oraș, de la Saimon Electronics</h3>
+  <p class="note" style="max-width:72ch;font-size:13px">Șuruburile și firele din lista de mai sus sunt de la <a href="https://saimonelectronics.ro/">Saimon Electronics</a>, Cluj-Napoca. Restul e pentru referință: ce mai au și ce nu.</p>
+
+  <div class="cols">
+    <div class="tbl-scroll">
+      <table>
+        <caption>Ce găsești acolo</caption>
+        <thead><tr><th>Piesă</th><th class="num">Preț</th></tr></thead>
+        <tbody>
+          <tr><td><a href="https://saimonelectronics.ro/ro/scule-i-echipamente/21717-573-cablu-de-test-tt-tm-mm-cablu-dupont.html">Cablu Dupont</a><small>Deja în lista de sus.</small></td><td class="num">5,00</td></tr>
+          <tr><td><a href="https://saimonelectronics.ro/ro/toate-produsele/23163-alimentator-12v-5a-014-010.html">Alimentator 12 V / 5 A</a><small>33,80 lei pe eMAG. Doar dacă îl vrei azi.</small></td><td class="num">60,00</td></tr>
+          <tr><td><a href="https://saimonelectronics.ro/ro/toate-produsele/23291-placa-dezvoltare-esp32-devkitc-esp32-wroom-32-wifi-si-bluetooth-ble-devkit1.html">Placă ESP32, 30 pini</a><small>Doar pentru LED-uri, cu WLED, și doar dacă nu le pui pe Pi. Pentru motoare nu-ți trebuie: ESP32-ul din DLC32 e deja ocupat cu FluidNC.</small></td><td class="num">40,00</td></tr>
+          <tr><td><a href="https://saimonelectronics.ro/ro/toate-produsele/22389-placa-arduino-uno-type-c.html">Arduino UNO R3 USB-C</a> + <a href="https://saimonelectronics.ro/ro/toate-produsele/22387--shield-cnc.html">Shield CNC</a> + 2&times; <a href="https://saimonelectronics.ro/ro/toate-produsele/22879-driver-pentru-motor-pas-cu-pas-drmota4988.html">A4988</a><small>Varianta de buget, 84 lei în loc de 156. Dar A4988 e driverul zgomotos de care autorul a fugit.</small></td><td class="num">84,00</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="tbl-scroll">
+      <table>
+        <caption>Ce nu găsești</caption>
+        <thead><tr><th>Piesă</th><th>De unde</th></tr></thead>
+        <tbody>
+          <tr><td>MKS DLC32<small>Creierul montajului. Nu au nicio placă CNC pe ESP32.</small></td><td>AliExpress</td></tr>
+          <tr><td>Drivere TMC2209<small>Au doar A4988.</small></td><td>vin cu placa</td></tr>
+          <tr><td>Motor NEMA 17 de 23 mm<small>Au doar <a href="https://saimonelectronics.ro/ro/toate-produsele/22336-motor-pas-cu-pas-nema17-42x42x48.html">42&times;42&times;48 mm</a>, 55 lei. E cu 25 mm prea înalt — nici măcar cel de 34 mm nu intră.</small></td><td>AliExpress</td></tr>
+          <tr><td>Bandă LED WS2812B<small>Au LED-uri simple, nu adresabile.</small></td><td>eMAG</td></tr>
+          <tr><td>Magnet neodim<small>Niciunul în magazin.</small></td><td>Supermagneti</td></tr>
+          <tr><td>Bilă de oțel</td><td>eMAG</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <p class="note" style="max-width:72ch;font-size:13px"><b>Motoarele nu se găsesc în Cluj.</b> Am verificat și Vitacom din Iuliu Maniu 5 — nu mai vând motoare pas cu pas. ArduShop e în Sibiu, Sigmanortec în Târgu Jiu, Optimus și Robofun în București; niciunul cu ridicare din Cluj. Singura pistă locală e <a href="https://www.olx.ro/cluj-napoca/q-nema-17/">un anunț din Florești</a> cu NEMA 17 la mâna a doua, 35 lei — dar cere-i vânzătorului înălțimea corpului înainte: îți trebuie 23 mm, iar motoarele scoase din imprimante 3D sunt de obicei de 34 sau 48.</p>
+
+  <div class="tbl-scroll">
+    <table>
+      <caption>Sticla &middot; ateliere din Cluj</caption>
+      <thead><tr><th>Atelier</th><th>Unde</th><th>Telefon</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://technicglass.ro/">Technic Glass</a><small>Taie, șlefuiește <b>și securizează</b> în atelier propriu. Ăsta e cel potrivit.</small></td><td>Calea Baciului 2</td><td>0264 435 152</td></tr>
+        <tr><td><a href="https://prelucrarigeamuri.ro/">Prelucrare Geamuri și Oglinzi</a><small>Tăiere și șlefuire. L–V, 8–17.</small></td><td>Calea Dorobanților 114–116</td><td>0745 050 032</td></tr>
+        <tr><td><a href="https://www.coda.com.ro/geam-rotund/">CoDa Soluții Expert</a><small>Măsurare și producție la comandă, inclusiv geam rotund.</small></td><td>Calea Baciului 2–4, Europark</td><td>0774 092 501</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note" style="max-width:72ch;font-size:13px">Cere discul <b>tăiat întâi și securizat după</b>: sticla securizată nu se mai poate tăia, se sparge. De-asta contează ca atelierul să facă securizarea la el, nu doar tăierea. Numerele sunt din liste publice — sună înainte să te duci.</p>
+
+  <div class="cols">
+    <div class="tbl-scroll">
+      <table>
+        <caption>Varianta de buget &middot; nu mai merită</caption>
+        <thead><tr><th>În loc de</th><th>Iei</th><th class="num">Preț</th></tr></thead>
+        <tbody>
+          <tr><td>DLC32 + TMC2209 (153,55)</td><td><a href="https://saimonelectronics.ro/ro/toate-produsele/22389-placa-arduino-uno-type-c.html">Arduino UNO R3</a> 40 + <a href="https://saimonelectronics.ro/ro/toate-produsele/22387--shield-cnc.html">Shield CNC</a> 20 + 2&times; <a href="https://saimonelectronics.ro/ro/toate-produsele/22879-driver-pentru-motor-pas-cu-pas-drmota4988.html">A4988</a> 24<small>Montajul original, dinainte de martie 2025, pe firmware vechi de grbl. Economisești 70 de lei și pierzi WiFi-ul, ESP32-ul și liniștea driverelor TMC. De la 424 de lei avea sens; de la 153, nu.</small></td><td class="num">84,00</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="tbl-scroll">
+      <table>
+        <caption>Opționale</caption>
+        <thead><tr><th>Piesă</th><th>Unde</th><th class="num">Preț</th></tr></thead>
+        <tbody>
+          <tr><td><a href="https://www.emag.ro/banda-led-ws2812b-5m-30-led-m-ip30-5v-ai1269/pd/DQN2W5MBM/">Bandă LED WS2812B, 5 m, 30 LED/m, 5 V</a> <span class="pill opt">lumina</span><small>Îți trebuie 1,5 m, adică 45 LED-uri. Se lipește cu dublu-adeziv pe interiorul inelului printat; dai o gaură în tavă pentru fir. O comanzi de pe GPIO 18 al Pi-ului sau de pe un ESP32 ori ESP8266 separat, cu WLED.</small></td><td>eMAG</td><td class="num">99,83</td></tr>
+          <tr><td>Raspberry Pi 3 sau mai nou <span class="pill opt">interfața web</span><small>Pi Zero 2W, 3B, 4 sau 5. Pe 3B+ conectează-te pe USB, nu pe UART. Backend-ul merge și pe PC sau Mac. Firmware-ul nou, care scapă de tot de Pi, e doar pentru modelele plătite — OG rămâne pe Pi.</small></td><td>ce ai în sertar</td><td class="num">0</td></tr>
+          <tr><td>Sursă 5 V / 2,5 A pentru Pi <span class="pill opt">dacă folosești Pi</span><small>Separată de cei 12 V ai motoarelor, ca să nu pâlpâie LED-urile.</small></td><td>eMAG</td><td class="num">~35</td></tr>
+          <tr><td><a href="https://www.emag.ro/card-de-memorie-microsd-32-gb-siks-clasa-10-de-mare-viteza-compatibil-cu-camera-foto-video-dvr-auto-camera-de-supraveghere-telefon-laptop-tableta-fara-adaptor-sd-negru-card32g/pd/D2QGG1YBM/">Card microSD 32 GB</a></td><td>eMAG</td><td class="num">59,90</td></tr>
+          <tr><td>Sticlă securizată rotundă <span class="pill opt">pe comandă</span><small>Nu se găsește gata tăiată. Printează întâi inelul, măsoară-l și abia apoi comandă sticla — mai mulți au greșit diametrul.</small></td><td>geamgiu</td><td class="num">120–200</td></tr>
+          <tr><td><a href="https://www.emag.ro/nisip-cuartos-gri-0-5-1-mm-2-kg-5904555132016/pd/D6DC6M2BM/">Nisip cuarțos gri 0,5–1 mm, 2 kg</a><small>Dacă nu vrei bicarbonat.</small></td><td>eMAG</td><td class="num">32,98</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <p class="note" style="max-width:72ch;font-size:13px">Patru lucruri înainte să dai comanda. <b>Placa</b> se ia de pe AliExpress, varianta <b>DLC32-2209</b>: aceeași placă pe care eMAG o vinde cu 424,76 lei, dar cu driverele incluse, la 153,55. Dacă o vrei în câteva zile, <a href="https://www.emag.ro/gravor-mks-dlc32-v2-1-32-bit-esp32-wifi-4830793h/pd/DHWCG32BM/">varianta de pe eMAG</a> e tot acolo — întreabă vânzătorul dacă vin driverele cu ea. <b>Motoarele</b> trebuie să fie 42-<b>23</b>: autorul a greșit inițial în listă, iar cine a luat 42-34 a fost nevoit să refacă baza. <b>Magnetul</b> vine primul: autorul recomandă să-l încerci prin fundul tăvii înainte să cumperi tava. Și <b>sticla</b> se comandă ultima, după ce ai inelul printat în mână.</p>
+
+  <p class="note" style="max-width:72ch;font-size:13px">Dacă preferi blatul printat în locul tăvii: scoți tava (&minus;199,90), iei magnetul de ⌀20&times;10 în loc de ⌀25&times;10 (&minus;28,10) și adaugi o rolă de <a href="https://www.emag.ro/filament-pentru-imprimanta-3d-sunlu-pla-high-speed-diametru-1-75mm-1kg-alb-pla-h-s-w/pd/DRR4HK2BM/">PLA</a> (+52,89) pentru cele patru sferturi de blat. Iese ≈465 lei și 17,9 h de printat, dar sferturile se lipesc și se șlefuiesc, iar o lipire strâmbă se vede direct în nisip.</p>
+</section>
+
+<footer>
+  <span>Model original: Tuan Nguyen, <a href="https://makerworld.com/en/models/841332-dune-weaver-a-3d-printed-kinetic-sand-table">Dune Weaver pe MakerWorld</a> · <a href="https://github.com/tuanchris/dune-weaver">cod pe GitHub</a></span>
+  <span>Prețuri verificate 16 decembrie 2026 · se schimbă</span>
+</footer>
+
+</div>
+
+<script>
+"use strict";
+(function(){
+/* ====================== geometrie fizică ====================== */
+var TABLE_R = 210;   // mm, raza blatului
+var R_MM    = 200;   // mm, raza la rho = 1
+var BALL_D  = 10;    // mm
+var NLED    = 42;
+
+/* ====================== utilitare ====================== */
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function hex2rgb(h){
+  h = h.replace('#','');
+  if(h.length===3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+  var n = parseInt(h,16);
+  return [(n>>16)&255,(n>>8)&255,n&255];
+}
+function rgb2css(c){ return 'rgb('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+')'; }
+function mix(a,b,t){ return [lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)]; }
+function hsl2rgb(h,s,l){
+  h=((h%1)+1)%1;
+  var c=(1-Math.abs(2*l-1))*s, x=c*(1-Math.abs(((h*6)%2)-1)), m=l-c/2, r,g,b;
+  var k=Math.floor(h*6);
+  if(k===0){r=c;g=x;b=0;} else if(k===1){r=x;g=c;b=0;}
+  else if(k===2){r=0;g=c;b=x;} else if(k===3){r=0;g=x;b=c;}
+  else if(k===4){r=x;g=0;b=c;} else {r=c;g=0;b=x;}
+  return [(r+m)*255,(g+m)*255,(b+m)*255];
+}
+function fmt(n,d){ return n.toFixed(d).replace('.',','); }
+function mulberry(seed){
+  var a = seed>>>0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ====================== modele (generatoare θρ) ====================== */
+/* Fiecare gen() întoarce [[theta_rad, rho_0_1], ...]. Theta creşte continuu. */
+
+function fromXY(verts, perSeg){
+  /* leagă vârfuri cu segmente drepte, cu theta desfăşurat */
+  var out=[], th=Math.atan2(verts[0][1],verts[0][0]);
+  for(var i=0;i<verts.length-1;i++){
+    var A=verts[i], B=verts[i+1];
+    for(var s=0;s<perSeg;s++){
+      var t=s/perSeg;
+      var x=lerp(A[0],B[0],t), y=lerp(A[1],B[1],t);
+      var r=Math.hypot(x,y);
+      var a=Math.atan2(y,x);
+      var d=a-th; while(d>Math.PI)d-=2*Math.PI; while(d<-Math.PI)d+=2*Math.PI;
+      th+=d;
+      out.push([th, clamp(r,0,1)]);
+    }
+  }
+  return out;
+}
+
+var PATTERNS = [
+{ id:'spirala', name:'Spirală', hint:'clasicul',
+  controls:[
+    {k:'ture', label:'Ture', min:4, max:40, step:1, def:16, unit:''},
+    {k:'sens', label:'Sens', type:'seg', options:['Spre margine','Spre centru'], def:0}
+  ],
+  gen:function(p){
+    var N=Math.round(p.ture*130), o=[];
+    for(var i=0;i<=N;i++){ var t=i/N; o.push([t*2*Math.PI*p.ture, p.sens? 1-t : t]); }
+    return o;
+  }},
+
+{ id:'rozeta', name:'Rozetă', hint:'petale suprapuse',
+  controls:[
+    {k:'petale', label:'Petale', min:3, max:13, step:1, def:5},
+    {k:'straturi', label:'Straturi', min:1, max:10, step:1, def:5}
+  ],
+  gen:function(p){
+    var o=[], n=p.petale, L=p.straturi;
+    for(var l=0;l<L;l++){
+      var rot = (2*Math.PI/n)*(l/L);
+      var amp = 1 - 0.07*l;
+      var N = n*180;
+      for(var i=0;i<=N;i++){
+        var th = rot + (i/N)*2*Math.PI*2;
+        o.push([th, 0.06 + (amp-0.06)*Math.abs(Math.cos(n*(th-rot)/2))]);
+      }
+    }
+    return o;
+  }},
+
+{ id:'stea', name:'Stea', hint:'poligon {n/m}',
+  controls:[
+    {k:'varfuri', label:'Vârfuri', min:5, max:17, step:2, def:9},
+    {k:'pas', label:'Pas', min:2, max:7, step:1, def:4},
+    {k:'straturi', label:'Straturi', min:1, max:8, step:1, def:4}
+  ],
+  gen:function(p){
+    var n=p.varfuri, m=Math.min(p.pas, Math.floor(n/2)), o=[];
+    for(var l=0;l<p.straturi;l++){
+      var rad = 1 - 0.1*l, rot = (Math.PI/n)*(l/p.straturi)*2;
+      var v=[];
+      for(var i=0;i<=n;i++){
+        var a = rot + 2*Math.PI*i*m/n;
+        v.push([Math.cos(a)*rad, Math.sin(a)*rad]);
+      }
+      o = o.concat(fromXY(v, 70));
+    }
+    return o;
+  }},
+
+{ id:'unda', name:'Undă', hint:'val care migrează',
+  controls:[
+    {k:'ture', label:'Ture', min:6, max:40, step:1, def:20},
+    {k:'frecv', label:'Frecvență', min:2, max:24, step:1, def:9},
+    {k:'ampl', label:'Amplitudine', min:2, max:30, step:1, def:12}
+  ],
+  gen:function(p){
+    var N=p.ture*150, o=[], a=p.ampl/100;
+    for(var i=0;i<=N;i++){
+      var t=i/N, th=t*2*Math.PI*p.ture;
+      var mid = lerp(0.14, 0.88, t);
+      o.push([th, clamp(mid + a*Math.sin(p.frecv*th), 0.02, 1)]);
+    }
+    return o;
+  }},
+
+{ id:'moire', name:'Moiré', hint:'interferențe',
+  controls:[
+    {k:'a', label:'Armonica A', min:2, max:22, step:1, def:7},
+    {k:'b', label:'Armonica B', min:1, max:16, step:1, def:3},
+    {k:'ture', label:'Ture', min:8, max:44, step:1, def:24}
+  ],
+  gen:function(p){
+    var N=p.ture*160, o=[];
+    for(var i=0;i<=N;i++){
+      var th=(i/N)*2*Math.PI*p.ture;
+      var r = 0.52 + 0.44*Math.sin(p.a*th)*Math.cos(p.b*th*0.5);
+      o.push([th, clamp(r,0.02,1)]);
+    }
+    return o;
+  }},
+
+{ id:'cardioida', name:'Cardioidă', hint:'inimă rotită',
+  controls:[
+    {k:'straturi', label:'Straturi', min:2, max:18, step:1, def:9},
+    {k:'ascutire', label:'Ascuțire', min:1, max:4, step:1, def:1}
+  ],
+  gen:function(p){
+    var o=[], L=p.straturi;
+    for(var l=0;l<L;l++){
+      var rot=(2*Math.PI)*(l/L), sc=1-0.045*l;
+      for(var i=0;i<=420;i++){
+        var u=(i/420)*2*Math.PI;
+        var r=Math.pow((1-Math.cos(u))/2, 1/p.ascutire)*sc;
+        o.push([rot+u, clamp(r,0.02,1)]);
+      }
+    }
+    return o;
+  }},
+
+{ id:'fir', name:'Fir de nisip', hint:'mers aleator',
+  controls:[
+    {k:'samanta', label:'Sămânță', min:1, max:999, step:1, def:137},
+    {k:'ture', label:'Ture', min:6, max:40, step:1, def:18},
+    {k:'agitatie', label:'Agitație', min:1, max:20, step:1, def:7}
+  ],
+  gen:function(p){
+    var rnd=mulberry(p.samanta*7919), N=p.ture*110, o=[], r=0.5, v=0;
+    for(var i=0;i<=N;i++){
+      v += (rnd()-0.5)*(p.agitatie/900);
+      v *= 0.94;
+      r = clamp(r+v, 0.05, 0.98);
+      if(r<=0.051||r>=0.979) v=-v;
+      o.push([(i/N)*2*Math.PI*p.ture, r]);
+    }
+    return o;
+  }},
+
+{ id:'netezire', name:'Netezire', hint:'șterge urmele', erase:true,
+  controls:[
+    {k:'sens', label:'Sens', type:'seg', options:['Dinspre centru','Dinspre margine'], def:0}
+  ],
+  gen:function(p){
+    var turns = Math.ceil(R_MM/(BALL_D*0.95)); // pas = cât bila, ca să acopere tot
+    var N=turns*150, o=[];
+    for(var i=0;i<=N;i++){ var t=i/N; o.push([t*2*Math.PI*turns, p.sens? 1-t : t]); }
+    return o;
+  }}
+];
+
+/* ====================== lumină ====================== */
+var LED_MODES = [
+  {id:'solid',    name:'Fix'},
+  {id:'gradient', name:'Degrade'},
+  {id:'curcubeu', name:'Curcubeu'},
+  {id:'respira',  name:'Respirație'},
+  {id:'cometa',   name:'Cometă'},
+  {id:'urmareste',name:'Urmează bila'},
+  {id:'adancime', name:'Adâncime'}
+];
+var PALETTES = [
+  {id:'amurg', name:'Amurg',  a:'#ff7a3d', b:'#7b2d8e'},
+  {id:'duna',  name:'Dună',   a:'#f4c77b', b:'#c0632b'},
+  {id:'oaza',  name:'Oază',   a:'#19c2a0', b:'#0a5f8a'},
+  {id:'cuart', name:'Cuarț',  a:'#e4dcff', b:'#7f74cf'},
+  {id:'jar',   name:'Jar',    a:'#ffd166', b:'#d7263d'},
+  {id:'luna',  name:'Lună',   a:'#cfe3ff', b:'#38507f'}
+];
+
+/* ====================== stare ====================== */
+var S = {
+  pat:'spirala',
+  params:{},
+  playing:false,
+  speed:25,
+  dist:0,
+  coupl:true, k:1,
+  led:{mode:'gradient', pal:'amurg', a:'#ff7a3d', b:'#7b2d8e', bri:80, spd:1}
+};
+PATTERNS.forEach(function(P){
+  S.params[P.id] = {};
+  P.controls.forEach(function(c){ S.params[P.id][c.k] = c.def; });
+});
+
+/* ====================== pânze ====================== */
+var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+var sandCv = document.createElement('canvas'), sandCtx = sandCv.getContext('2d');
+var bloomCv = document.createElement('canvas'), bloomCtx = bloomCv.getContext('2d');
+bloomCv.width = bloomCv.height = 150;
+var side = 600, dpr = 1, cxp = 300, cyp = 300, discR = 290, mmToPx = 1;
+var noisePat = null;
+
+var SAND_BASE = '#d9c49c';
+
+function makeNoise(){
+  var n = document.createElement('canvas'); n.width = n.height = 140;
+  var c = n.getContext('2d'), img = c.createImageData(140,140), d = img.data;
+  for(var i=0;i<d.length;i+=4){
+    var g = Math.random();
+    var v = g<0.5 ? 0 : 255;
+    d[i]=v; d[i+1]=v; d[i+2]=v;
+    d[i+3] = Math.round(Math.random()*Math.random()*30);
+  }
+  c.putImageData(img,0,0);
+  noisePat = ctx.createPattern(n,'repeat');
+}
+
+function layout(){
+  var holder = cv.parentElement;
+  var w = Math.max(240, Math.min(holder.clientWidth, holder.clientHeight || 620));
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  side = Math.round(w);
+  cv.width = sandCv.width = Math.round(side*dpr);
+  cv.height = sandCv.height = Math.round(side*dpr);
+  cv.style.width = side+'px'; cv.style.height = side+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  sandCtx.setTransform(dpr,0,0,dpr,0,0);
+  cxp = side/2; cyp = side/2;
+  discR = side/2 - 10;
+  mmToPx = discR/TABLE_R;
+  if(!noisePat) makeNoise();
+  resetSand();
+  replayTo(S.dist);
+}
+
+function resetSand(){
+  var g = sandCtx;
+  g.setTransform(dpr,0,0,dpr,0,0);
+  g.clearRect(0,0,side,side);
+  g.fillStyle = SAND_BASE;
+  g.beginPath(); g.arc(cxp,cyp,discR,0,6.2832); g.fill();
+  /* umbră blândă spre margine, ca nisipul să nu pară plat */
+  var vg = g.createRadialGradient(cxp,cyp,discR*0.55,cxp,cyp,discR);
+  vg.addColorStop(0,'rgba(120,96,62,0)');
+  vg.addColorStop(1,'rgba(90,70,44,0.30)');
+  g.fillStyle = vg; g.beginPath(); g.arc(cxp,cyp,discR,0,6.2832); g.fill();
+  if(noisePat){ g.save(); g.beginPath(); g.arc(cxp,cyp,discR,0,6.2832); g.clip();
+    g.fillStyle = noisePat; g.fillRect(0,0,side,side); g.restore(); }
+}
+
+function toPx(x,y){ return [cxp + x*mmToPx, cyp - y*mmToPx]; }
+
+function carve(x0,y0,x1,y1){
+  var A = toPx(x0,y0), B = toPx(x1,y1), g = sandCtx;
+  var w = Math.max(3, BALL_D*mmToPx);
+  g.lineCap='round'; g.lineJoin='round';
+  g.strokeStyle='rgba(96,74,46,0.40)'; g.lineWidth=w;
+  g.beginPath(); g.moveTo(A[0]+1.3,A[1]+1.7); g.lineTo(B[0]+1.3,B[1]+1.7); g.stroke();
+  g.strokeStyle='rgba(176,151,112,0.42)'; g.lineWidth=w*0.8;
+  g.beginPath(); g.moveTo(A[0],A[1]); g.lineTo(B[0],B[1]); g.stroke();
+  g.strokeStyle='rgba(255,245,222,0.38)'; g.lineWidth=w*0.32;
+  g.beginPath(); g.moveTo(A[0]-1.1,A[1]-1.5); g.lineTo(B[0]-1.1,B[1]-1.5); g.stroke();
+}
+
+function smoothAt(x,y){
+  var A = toPx(x,y), g = sandCtx, w = BALL_D*mmToPx*1.95;
+  var gr = g.createRadialGradient(A[0],A[1],0,A[0],A[1],w);
+  gr.addColorStop(0,'rgba(217,196,156,1)');
+  gr.addColorStop(0.6,'rgba(217,196,156,0.9)');
+  gr.addColorStop(1,'rgba(217,196,156,0)');
+  g.fillStyle=gr; g.beginPath(); g.arc(A[0],A[1],w,0,6.2832); g.fill();
+}
+
+/* ====================== traseu ====================== */
+var path = [], total = 0, erasing = false;
+
+function buildPath(){
+  var P = PATTERNS.filter(function(x){return x.id===S.pat;})[0];
+  erasing = !!P.erase;
+  var raw = P.gen(S.params[P.id]);
+  path = []; total = 0;
+  var px=0, py=0;
+  for(var i=0;i<raw.length;i++){
+    var th = raw[i][0], rh = clamp(raw[i][1],0,1);
+    var r = rh*R_MM;
+    var x = Math.cos(th)*r, y = Math.sin(th)*r;
+    if(i>0) total += Math.hypot(x-px,y-py);
+    path.push({th:th, rh:rh, x:x, y:y, cum:total});
+    px=x; py=y;
+  }
+  S.dist = 0;
+  document.getElementById('tPts').textContent = path.length.toLocaleString('ro-RO');
+  updateDuration();
+  writeThr();
+}
+
+function posAt(d){
+  if(!path.length) return {th:0,rh:0,x:0,y:0};
+  if(d<=0) return path[0];
+  var last = path[path.length-1];
+  if(d>=last.cum) return last;
+  var lo=0, hi=path.length-1;
+  while(hi-lo>1){ var mid=(lo+hi)>>1; if(path[mid].cum<=d) lo=mid; else hi=mid; }
+  var a=path[lo], b=path[hi], seg=(b.cum-a.cum)||1e-9, t=(d-a.cum)/seg;
+  var th=lerp(a.th,b.th,t), rh=lerp(a.rh,b.rh,t), r=rh*R_MM;
+  return {th:th, rh:rh, x:Math.cos(th)*r, y:Math.sin(th)*r};
+}
+
+function stampRange(from,to){
+  var step = 0.9; // mm
+  var n = Math.min(Math.ceil((to-from)/step), 9000);
+  if(n<=0) return;
+  var prev = posAt(from);
+  for(var i=1;i<=n;i++){
+    var cur = posAt(from + (to-from)*(i/n));
+    if(erasing) smoothAt(cur.x,cur.y); else carve(prev.x,prev.y,cur.x,cur.y);
+    prev = cur;
+  }
+}
+
+function replayTo(d){
+  resetSand();
+  if(d>0) stampRange(0,d);
+  S.dist = d;
+}
+
+/* ====================== lumină: calcul culori ====================== */
+function ledColors(t, ball){
+  var A = hex2rgb(S.led.a), B = hex2rgb(S.led.b);
+  var bri = S.led.bri/100, spd = S.led.spd, m = S.led.mode;
+  var out = new Array(NLED);
+  var head;
+  if(m==='cometa') head = (t*0.22*spd)%1;
+  if(m==='urmareste') head = (((ball.th/(2*Math.PI))%1)+1)%1;
+  var breath = 0.32 + 0.68*(0.5+0.5*Math.sin(t*1.7*spd));
+  for(var i=0;i<NLED;i++){
+    var u = i/NLED, c;
+    if(m==='solid') c = A;
+    else if(m==='gradient'){ var kk = u<0.5 ? u*2 : (1-u)*2; c = mix(A,B,kk); }
+    else if(m==='curcubeu') c = hsl2rgb(u + t*0.08*spd, 0.88, 0.55);
+    else if(m==='respira') c = [A[0]*breath, A[1]*breath, A[2]*breath];
+    else if(m==='cometa' || m==='urmareste'){
+      var dd = ((u-head)%1+1)%1;
+      var v = Math.pow(1-dd, m==='urmareste'? 14 : 7);
+      c = mix([B[0]*0.14,B[1]*0.14,B[2]*0.14], A, v);
+    }
+    else if(m==='adancime') c = mix(A,B, ball.rh);
+    else c = A;
+    out[i] = [c[0]*bri, c[1]*bri, c[2]*bri];
+  }
+  return out;
+}
+
+/* ====================== desen ====================== */
+function drawRing(g, cols, cx, cy, rad, lw, scale){
+  g.lineCap = 'butt';
+  var seg = (2*Math.PI/NLED)*0.78;
+  for(var i=0;i<NLED;i++){
+    var a = -(i/NLED)*2*Math.PI;
+    g.strokeStyle = rgb2css(cols[i]);
+    g.lineWidth = lw*scale;
+    g.beginPath();
+    g.arc(cx, cy, rad, a-seg/2, a+seg/2);
+    g.stroke();
+  }
+}
+
+function render(t, ball){
+  var cols = ledColors(t, ball);
+
+  ctx.clearRect(0,0,side,side);
+
+  /* corpul mesei */
+  ctx.fillStyle = '#17120f';
+  ctx.beginPath(); ctx.arc(cxp,cyp,discR+9,0,6.2832); ctx.fill();
+
+  /* nisipul, decupat pe disc */
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cxp,cyp,discR,0,6.2832); ctx.clip();
+  ctx.drawImage(sandCv, 0, 0, side, side);
+
+  /* spălare de lumină dinspre inel spre centru */
+  var mean=[0,0,0];
+  for(var i=0;i<NLED;i++){ mean[0]+=cols[i][0]; mean[1]+=cols[i][1]; mean[2]+=cols[i][2]; }
+  mean = [mean[0]/NLED, mean[1]/NLED, mean[2]/NLED];
+  var wash = ctx.createRadialGradient(cxp,cyp,discR*0.25,cxp,cyp,discR);
+  wash.addColorStop(0,'rgba('+(mean[0]|0)+','+(mean[1]|0)+','+(mean[2]|0)+',0.02)');
+  wash.addColorStop(1,'rgba('+(mean[0]|0)+','+(mean[1]|0)+','+(mean[2]|0)+',0.21)');
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = wash; ctx.fillRect(0,0,side,side);
+
+  /* pata celui mai aprins LED, ca lumina să aibă direcție */
+  var bi=0, bv=-1;
+  for(var j=0;j<NLED;j++){ var v=cols[j][0]+cols[j][1]+cols[j][2]; if(v>bv){bv=v;bi=j;} }
+  if(bv>40){
+    var ang = -(bi/NLED)*2*Math.PI;
+    var sx = cxp+Math.cos(ang)*discR, sy = cyp+Math.sin(ang)*discR;
+    var sp = ctx.createRadialGradient(sx,sy,0,sx,sy,discR*0.85);
+    sp.addColorStop(0,'rgba('+(cols[bi][0]|0)+','+(cols[bi][1]|0)+','+(cols[bi][2]|0)+',0.22)');
+    sp.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle = sp; ctx.fillRect(0,0,side,side);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.restore();
+
+  /* bloom-ul inelului, randat mic şi mărit */
+  bloomCtx.clearRect(0,0,150,150);
+  bloomCtx.save();
+  var s = 150/side;
+  drawRing(bloomCtx, cols, 75, 75, discR*s, Math.max(1.4, 20*s), 1);
+  bloomCtx.restore();
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.5;
+  ctx.drawImage(bloomCv, 0, 0, side, side);
+  ctx.restore();
+
+  /* inelul fizic de LED-uri */
+  drawRing(ctx, cols, cxp, cyp, discR+4.5, 7, 1);
+
+  /* bila de oţel */
+  var B = toPx(ball.x, ball.y);
+  var br = Math.max(3, (BALL_D/2)*mmToPx);
+  ctx.save();
+  ctx.fillStyle = 'rgba(64,48,30,0.45)';
+  ctx.beginPath(); ctx.ellipse(B[0]+br*0.45, B[1]+br*0.6, br*1.25, br*1.05, 0, 0, 6.2832); ctx.fill();
+  var bg = ctx.createRadialGradient(B[0]-br*0.4, B[1]-br*0.5, br*0.1, B[0], B[1], br*1.1);
+  bg.addColorStop(0,'#ffffff');
+  bg.addColorStop(0.28,'#d7d9dd');
+  bg.addColorStop(0.72,'#7e8288');
+  bg.addColorStop(1,'#3b3e43');
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.arc(B[0],B[1],br,0,6.2832); ctx.fill();
+  ctx.fillStyle = 'rgba('+(mean[0]|0)+','+(mean[1]|0)+','+(mean[2]|0)+',0.35)';
+  ctx.beginPath(); ctx.arc(B[0]+br*0.3, B[1]+br*0.35, br*0.45, 0, 6.2832); ctx.fill();
+  ctx.restore();
+
+  /* butucul central */
+  ctx.fillStyle = '#201913';
+  ctx.beginPath(); ctx.arc(cxp,cyp,Math.max(4,6*mmToPx),0,6.2832); ctx.fill();
+}
+
+/* ====================== telemetrie ====================== */
+var elT = {
+  theta:document.getElementById('tTheta'), rho:document.getElementById('tRho'),
+  r:document.getElementById('tR'), rhoc:document.getElementById('tRhoC'),
+  rev:document.getElementById('tRev'), dist:document.getElementById('tDist'),
+  dur:document.getElementById('tDur')
+};
+function updateTelemetry(ball){
+  var deg = (ball.th*180/Math.PI);
+  var degN = ((deg%360)+360)%360;
+  elT.theta.textContent = fmt(degN,1)+'°';
+  elT.rho.textContent = fmt(ball.rh,3);
+  elT.r.textContent = Math.round(ball.rh*R_MM)+' mm';
+  var rc = S.coupl ? ball.rh + S.k*(ball.th/(2*Math.PI)) : ball.rh;
+  elT.rhoc.textContent = fmt(rc,3);
+  elT.rev.textContent = fmt(ball.th/(2*Math.PI),2);
+  elT.dist.textContent = fmt(S.dist/1000,1)+' / '+fmt(total/1000,1)+' m';
+}
+function updateDuration(){
+  var sec = total/S.speed;
+  var m = Math.floor(sec/60), s2 = Math.round(sec%60);
+  elT.dur.textContent = (m? m+' min ' : '') + s2 + ' s';
+}
+
+/* ====================== buclă ====================== */
+var last = 0, acc = 0, accentT = 0;
+function frame(ts){
+  if(!last) last = ts;
+  var dt = Math.min((ts-last)/1000, 0.1); last = ts;
+  acc += dt;
+
+  if(S.playing && total>0){
+    var nd = S.dist + S.speed*dt;
+    if(nd >= total){ nd = total; setPlaying(false); }
+    stampRange(S.dist, nd);
+    S.dist = nd;
+    document.getElementById('scrub').value = Math.round(S.dist/total*1000);
+  }
+
+  var ball = posAt(S.dist);
+  render(acc, ball);
+  updateTelemetry(ball);
+
+  accentT += dt;
+  if(accentT > 0.25){
+    accentT = 0;
+    var cols = ledColors(acc, ball), mn=[0,0,0];
+    for(var i=0;i<NLED;i++){ mn[0]+=cols[i][0]; mn[1]+=cols[i][1]; mn[2]+=cols[i][2]; }
+    mn=[mn[0]/NLED,mn[1]/NLED,mn[2]/NLED];
+    var mx = Math.max(mn[0],mn[1],mn[2]);
+    if(mx>8){ var f = 210/mx; mn=[Math.min(255,mn[0]*f),Math.min(255,mn[1]*f),Math.min(255,mn[2]*f)]; }
+    else mn = hex2rgb(S.led.a);
+    var root = document.documentElement.style;
+    root.setProperty('--led', rgb2css(mn));
+    root.setProperty('--led-soft','rgba('+(mn[0]|0)+','+(mn[1]|0)+','+(mn[2]|0)+',.18)');
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ====================== export ====================== */
+function thrText(){
+  var stepEvery = Math.max(1, Math.ceil(path.length/4000)), lines = [];
+  for(var i=0;i<path.length;i+=stepEvery) lines.push(path[i].th.toFixed(5)+' '+path[i].rh.toFixed(5));
+  var lastP = path[path.length-1];
+  if(lastP) lines.push(lastP.th.toFixed(5)+' '+lastP.rh.toFixed(5));
+  return lines.join('\n');
+}
+function writeThr(){ document.getElementById('thrOut').value = thrText(); }
+
+function copy(btn, text, okLabel){
+  var original = btn.textContent;
+  try{
+    navigator.clipboard.writeText(text).then(function(){
+      btn.textContent = okLabel; setTimeout(function(){ btn.textContent = original; }, 1400);
+    }, function(){
+      btn.textContent = 'Selectează din casetă'; setTimeout(function(){ btn.textContent = original; }, 2200);
+    });
+  }catch(e){
+    btn.textContent = 'Selectează din casetă'; setTimeout(function(){ btn.textContent = original; }, 2200);
+  }
+}
+
+/* ====================== interfaţă ====================== */
+function setPlaying(v){
+  S.playing = v;
+  var b = document.getElementById('btnPlay');
+  b.textContent = v ? 'Pauză' : (S.dist>=total && total>0 ? 'Reia' : 'Redă');
+  document.getElementById('dot').className = 'dot'+(v?' live':'');
+  document.getElementById('statusTxt').textContent = v ? 'desenează' : (S.dist>0 ? 'oprit' : 'în așteptare');
+}
+
+function buildPatternGrid(){
+  var g = document.getElementById('patGrid');
+  g.innerHTML = '';
+  PATTERNS.forEach(function(P){
+    var b = document.createElement('button');
+    b.className='pat'; b.type='button';
+    b.setAttribute('aria-pressed', P.id===S.pat ? 'true':'false');
+    b.innerHTML = P.name + '<small>'+P.hint+'</small>';
+    b.addEventListener('click', function(){
+      S.pat = P.id;
+      buildPatternGrid(); buildParams();
+      buildPath(); resetSand(); setPlaying(true);
+      document.getElementById('scrub').value = 0;
+    });
+    g.appendChild(b);
+  });
+}
+
+function buildParams(){
+  var P = PATTERNS.filter(function(x){return x.id===S.pat;})[0];
+  var host = document.getElementById('patParams');
+  host.innerHTML = '';
+  P.controls.forEach(function(c){
+    var wrap = document.createElement('div');
+    wrap.className = 'ctl';
+    if(c.type==='seg'){
+      var head = document.createElement('div'); head.className='ctl-head';
+      head.innerHTML = '<label>'+c.label+'</label>';
+      var seg = document.createElement('div'); seg.className='seg';
+      c.options.forEach(function(opt, idx){
+        var b=document.createElement('button'); b.type='button'; b.textContent=opt;
+        b.setAttribute('aria-pressed', S.params[P.id][c.k]===idx ? 'true':'false');
+        b.addEventListener('click', function(){
+          S.params[P.id][c.k]=idx; buildParams(); regen();
+        });
+        seg.appendChild(b);
+      });
+      wrap.appendChild(head); wrap.appendChild(seg);
+    } else {
+      var id = 'p_'+P.id+'_'+c.k;
+      var head2 = document.createElement('div'); head2.className='ctl-head';
+      head2.innerHTML = '<label for="'+id+'">'+c.label+'</label><output>'+S.params[P.id][c.k]+'</output>';
+      var inp = document.createElement('input');
+      inp.type='range'; inp.id=id; inp.min=c.min; inp.max=c.max; inp.step=c.step;
+      inp.value = S.params[P.id][c.k];
+      inp.addEventListener('input', function(){
+        S.params[P.id][c.k] = parseFloat(inp.value);
+        head2.querySelector('output').textContent = inp.value;
+        regen();
+      });
+      wrap.appendChild(head2); wrap.appendChild(inp);
+    }
+    host.appendChild(wrap);
+  });
+}
+
+function regen(){
+  buildPath(); resetSand();
+  document.getElementById('scrub').value = 0;
+  setPlaying(true);
+}
+
+function buildLedUI(){
+  var m = document.getElementById('ledModes'); m.innerHTML='';
+  LED_MODES.forEach(function(M){
+    var b=document.createElement('button'); b.type='button'; b.textContent=M.name;
+    b.setAttribute('aria-pressed', M.id===S.led.mode ? 'true':'false');
+    b.addEventListener('click', function(){ S.led.mode=M.id; buildLedUI(); });
+    m.appendChild(b);
+  });
+  var p = document.getElementById('pals'); p.innerHTML='';
+  PALETTES.forEach(function(P){
+    var b=document.createElement('button'); b.type='button'; b.className='pal';
+    b.setAttribute('aria-pressed', P.id===S.led.pal ? 'true':'false');
+    b.setAttribute('aria-label','Paleta '+P.name);
+    b.innerHTML = '<i style="background:linear-gradient(135deg,'+P.a+','+P.b+')"></i><span>'+P.name+'</span>';
+    b.addEventListener('click', function(){
+      S.led.pal=P.id; S.led.a=P.a; S.led.b=P.b;
+      document.getElementById('colA').value=P.a;
+      document.getElementById('colB').value=P.b;
+      buildLedUI();
+    });
+    p.appendChild(b);
+  });
+}
+
+/* legături */
+document.getElementById('btnPlay').addEventListener('click', function(){
+  if(!S.playing && S.dist>=total){ replayTo(0); document.getElementById('scrub').value=0; }
+  setPlaying(!S.playing);
+});
+document.getElementById('btnRestart').addEventListener('click', function(){
+  replayTo(0); document.getElementById('scrub').value=0; setPlaying(true);
+});
+document.getElementById('btnSmooth').addEventListener('click', function(){
+  resetSand(); S.dist=0; document.getElementById('scrub').value=0; setPlaying(false);
+});
+document.getElementById('scrub').addEventListener('input', function(e){
+  setPlaying(false);
+  replayTo(total * (parseFloat(e.target.value)/1000));
+});
+document.getElementById('speed').addEventListener('input', function(e){
+  S.speed = parseFloat(e.target.value);
+  document.getElementById('speedOut').textContent = S.speed+' mm/s';
+  updateDuration();
+});
+document.getElementById('coupl').addEventListener('click', function(e){
+  S.coupl = !S.coupl;
+  e.currentTarget.setAttribute('aria-pressed', S.coupl?'true':'false');
+});
+document.getElementById('k').addEventListener('input', function(e){
+  S.k = parseFloat(e.target.value);
+  document.getElementById('kOut').textContent = fmt(S.k,2);
+});
+document.getElementById('colA').addEventListener('input', function(e){ S.led.a=e.target.value; S.led.pal=''; buildLedUI(); });
+document.getElementById('colB').addEventListener('input', function(e){ S.led.b=e.target.value; S.led.pal=''; buildLedUI(); });
+document.getElementById('bri').addEventListener('input', function(e){
+  S.led.bri=parseFloat(e.target.value);
+  document.getElementById('briOut').textContent = S.led.bri+'%';
+});
+document.getElementById('lspd').addEventListener('input', function(e){
+  S.led.spd=parseFloat(e.target.value);
+  document.getElementById('lspdOut').textContent = fmt(S.led.spd,1)+'×';
+});
+document.getElementById('btnThr').addEventListener('click', function(e){
+  copy(e.currentTarget, thrText(), 'Copiat');
+});
+document.getElementById('btnLed').addEventListener('click', function(e){
+  var P = PATTERNS.filter(function(x){return x.id===S.pat;})[0];
+  var cfg = {
+    model: P.name,
+    led: {mod:S.led.mode, culoare_a:S.led.a, culoare_b:S.led.b, luminozitate_pct:S.led.bri, viteza_efect:S.led.spd, numar_leduri:NLED},
+    miscare: {avans_mm_s:S.speed, compensare_cuplaj:S.coupl, k:S.k}
+  };
+  copy(e.currentTarget, JSON.stringify(cfg,null,2), 'Copiat');
+});
+
+window.addEventListener('resize', function(){ layout(); });
+
+/* ====================== pornire ====================== */
+function start(saved){
+  if(saved && saved.pat){
+    S.pat = saved.pat;
+    if(saved.params) S.params = saved.params;
+    if(saved.led) S.led = saved.led;
+    if(typeof saved.speed==='number') S.speed = saved.speed;
+    if(typeof saved.k==='number') S.k = saved.k;
+    if(typeof saved.coupl==='boolean') S.coupl = saved.coupl;
+  }
+  document.getElementById('speed').value = S.speed;
+  document.getElementById('speedOut').textContent = S.speed+' mm/s';
+  document.getElementById('k').value = S.k;
+  document.getElementById('kOut').textContent = fmt(S.k,2);
+  document.getElementById('coupl').setAttribute('aria-pressed', S.coupl?'true':'false');
+  document.getElementById('bri').value = S.led.bri;
+  document.getElementById('briOut').textContent = S.led.bri+'%';
+  document.getElementById('lspd').value = S.led.spd;
+  document.getElementById('lspdOut').textContent = fmt(S.led.spd,1)+'×';
+  document.getElementById('colA').value = S.led.a;
+  document.getElementById('colB').value = S.led.b;
+
+  buildPatternGrid(); buildParams(); buildLedUI();
+  layout(); buildPath(); resetSand();
+
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reduce){
+    /* pagina trebuie să arate complet şi fără animaţie: desenează un sfert de model */
+    replayTo(total*0.28);
+    document.getElementById('scrub').value = 280;
+    setPlaying(false);
+  } else {
+    replayTo(total*0.18);
+    document.getElementById('scrub').value = 180;
+    setPlaying(true);
+  }
+  requestAnimationFrame(frame);
+}
+
+if(window.claude && window.claude.hot && window.claude.hot.snapshot){
+  window.claude.hot.snapshot(function(){
+    return {pat:S.pat, params:S.params, led:S.led, speed:S.speed, k:S.k, coupl:S.coupl};
+  });
+}
+if(window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);
+else start((window.claude && window.claude.hot && window.claude.hot.data) || {});
+})();
+</script>
+</body>
+</html>
